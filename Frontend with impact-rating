@@ -1,0 +1,96 @@
+import pandas as pd
+import streamlit as st
+
+# ------------------------------
+# Load and clean data
+# ------------------------------
+df = pd.read_csv(r'D:\crashgatemark2.csv')
+
+# Ensure numeric columns
+df['standing_drop'] = pd.to_numeric(df['standing_drop'], errors='coerce')
+
+st.title("🏎️ F1 Crash Impact Explorer")
+
+# ------------------------------
+# Sidebar filters
+# ------------------------------
+driver = st.sidebar.selectbox("Select Driver", sorted(df['driver_name'].unique()))
+year = st.sidebar.selectbox("Select Year", sorted(df['year'].unique()))
+
+# Filtered data
+filtered = df[(df['driver_name'] == driver) & (df['year'] == year)]
+
+st.write(f"### Crash Impact Data for {driver} in {year}")
+st.dataframe(filtered)
+
+# ------------------------------
+# Display section
+# ------------------------------
+if not filtered.empty:
+    # Sort by round for better navigation
+    filtered = filtered.sort_values('round').reset_index(drop=True)
+
+    # Biggest drop info
+    biggest_drop = filtered.sort_values('standing_drop', ascending=False).iloc[0]
+    st.markdown(
+        f"**🏁 Biggest Standing Drop:** {biggest_drop['standing_drop']} positions in Round {biggest_drop['round']}"
+    )
+
+    st.subheader("📸 Crash Summary Slides")
+
+    # Session state for navigation
+    if "slide_idx" not in st.session_state:
+        st.session_state.slide_idx = 0
+
+    slides = filtered
+    curr = slides.iloc[st.session_state.slide_idx]
+
+    # ------------------------------
+    # Championship Impact Rating
+    # ------------------------------
+    drop = curr['standing_drop'] if pd.notna(curr['standing_drop']) else 0
+    impact_score = drop * 1.5  # simple formula
+
+    if impact_score < 3:
+        severity_label = "🔵 Low"
+        severity_color = "#00aaff"
+    elif impact_score < 6:
+        severity_label = "🟠 Medium"
+        severity_color = "#ffaa00"
+    else:
+        severity_label = "🔴 High"
+        severity_color = "#ff4444"
+
+    # ------------------------------
+    # Slide Info
+    # ------------------------------
+    st.markdown(f"**Round:** {curr['round']}")
+    st.markdown(f"**Circuit:** {curr.get('circuit_name', 'Unknown')}")
+    st.markdown(f"**Standing Drop:** {drop}")
+    st.markdown(f"**Championship Impact:** {severity_label}")
+
+    # Optional color bar (for visual touch)
+    st.markdown(
+        f"""
+        <div style='height: 10px; background-color: {severity_color}; border-radius: 5px; margin-bottom: 10px;'></div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    # Image (if available)
+    if 'image_url' in slides.columns and pd.notna(curr['image_url']):
+        st.image(curr['image_url'], use_container_width=True)
+
+    # ------------------------------
+    # Navigation buttons
+    # ------------------------------
+    col1, col2, col3 = st.columns([1, 2, 1])
+    with col1:
+        if st.button("⬅️ Previous") and st.session_state.slide_idx > 0:
+            st.session_state.slide_idx -= 1
+    with col3:
+        if st.button("Next ➡️") and st.session_state.slide_idx < len(slides) - 1:
+            st.session_state.slide_idx += 1
+
+else:
+    st.warning("No data available for this selection.")
